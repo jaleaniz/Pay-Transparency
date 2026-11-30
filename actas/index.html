@@ -1,0 +1,940 @@
+<title>Acta Rápida</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+  /* Layout: two columns on desktop (transcripción | resultado), stacked on phone.
+     Single light theme by brand rule (otraforma: no dark or blue backgrounds). */
+  :root {
+    --bg: #faf9f6;
+    --paper: #ffffff;
+    --ink: #1f201c;
+    --ink-soft: #5a5d55;
+    --line: #e3e1da;
+    --line-strong: #c9c6bc;
+    --accent: #2f6b5e;
+    --accent-ink: #ffffff;
+    --accent-soft: #e4efeb;
+    --warn: #8a6a1f;
+    --warn-soft: #f6efdc;
+    --danger: #9b3b2e;
+    --danger-soft: #f7e6e2;
+    --font-text: "Helvetica Neue", Helvetica, Arial, "Liberation Sans", sans-serif;
+    --font-mono: "IBM Plex Mono", "SFMono-Regular", Menlo, Consolas, monospace;
+    --radius: 6px;
+    color-scheme: light;
+  }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-text);
+    font-size: 15px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  * { box-sizing: border-box; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  h1, h2, h3 { margin: 0; text-wrap: balance; font-weight: 600; letter-spacing: -0.01em; }
+
+  .wrap {
+    max-width: 1280px;
+    margin: 0 auto;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-block: 20px 48px;
+  }
+  header.top {
+    display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 20px;
+    padding-bottom: 16px; border-bottom: 1px solid var(--line); margin-bottom: 20px;
+  }
+  header.top h1 { font-size: 22px; }
+  header.top h1 small { font-weight: 400; color: var(--ink-soft); font-size: 14px; margin-left: 10px; }
+  header.top .steps { margin-left: auto; display: flex; gap: 14px; font-size: 13px; color: var(--ink-soft); }
+  header.top .steps span::before { content: attr(data-n); display: inline-block; width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--line-strong); text-align: center; line-height: 16px; font-size: 11px; margin-right: 6px; }
+  header.top .steps span.on { color: var(--ink); }
+  header.top .steps span.on::before { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+
+  .layout { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 20px; align-items: start; }
+  @media (max-width: 900px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+
+  .panel { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); min-width: 0; }
+  .panel > .head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+  .panel > .head h2 { white-space: nowrap; }
+  .panel > .head h2 { font-size: 15px; }
+  .panel > .body { padding: 16px; display: grid; gap: 14px; }
+
+  .eyebrow { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-soft); font-weight: 600; }
+  .muted { color: var(--ink-soft); }
+  .small { font-size: 13px; }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { border: 1px solid var(--line-strong); background: var(--paper); border-radius: 999px; padding: 3px 10px; font-size: 13px; cursor: pointer; }
+  .chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .btn {
+    border: 1px solid var(--line-strong); background: var(--paper); border-radius: var(--radius);
+    padding: 7px 12px; cursor: pointer; font-size: 14px; line-height: 1.2; display: inline-flex; align-items: center; gap: 6px;
+  }
+  .btn:hover { border-color: var(--ink-soft); }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; padding: 10px 16px; }
+  .btn.ghost { border-color: transparent; }
+  .btn.danger { color: var(--danger); }
+  .btn .spin { width: 12px; height: 12px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .btn .spin { animation: none; } }
+
+  textarea, input[type="text"], input[type="date"], input[type="time"], select {
+    width: 100%; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--paper); padding: 8px 10px;
+  }
+  textarea#transcript { min-height: 320px; font-family: var(--font-mono); font-size: 12.5px; line-height: 1.55; resize: vertical; }
+  textarea#transcript.drop { border-color: var(--accent); background: var(--accent-soft); }
+  .stats { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+  .stats b { color: var(--ink); font-weight: 600; }
+
+  .example-tag { font-size: 12px; background: var(--warn-soft); color: var(--warn); border-radius: 4px; padding: 2px 8px; }
+
+  details.meta summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+  details.meta .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
+  details.meta .grid .full { grid-column: 1 / -1; }
+  @media (max-width: 480px) { details.meta .grid { grid-template-columns: minmax(0, 1fr); } }
+  label.f { display: grid; gap: 4px; font-size: 13px; color: var(--ink-soft); }
+  label.f input, label.f textarea, label.f select { font-size: 14px; color: var(--ink); }
+  label.f textarea { min-height: 60px; resize: vertical; }
+
+  .status { font-size: 13px; color: var(--ink-soft); min-height: 20px; }
+  .status.err { color: var(--danger); }
+  .status.warn { color: var(--warn); }
+
+  /* Output */
+  .tabs { display: flex; gap: 2px; padding: 8px 8px 0; border-bottom: 1px solid var(--line); overflow-x: auto; }
+  .tab { border: 0; background: none; padding: 8px 12px; cursor: pointer; border-bottom: 2px solid transparent; white-space: nowrap; color: var(--ink-soft); }
+  .tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); font-weight: 600; }
+  .tab .count { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 11px; font-weight: 600; margin-left: 6px; text-align: center; font-variant-numeric: tabular-nums; }
+  .tabpanel { padding: 16px; display: grid; gap: 14px; }
+  .tabpanel .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .tabpanel .actions .right { margin-left: auto; }
+
+  .empty { padding: 40px 20px; text-align: center; color: var(--ink-soft); display: grid; gap: 8px; justify-items: center; }
+  .empty .what { display: grid; gap: 6px; text-align: left; font-size: 13.5px; max-width: 420px; margin-top: 10px; }
+  .empty .what div::before { content: "·"; margin-right: 8px; color: var(--accent); }
+
+  /* The acta: Helvetica 10pt-equivalent, 1.5 line-height, justified, per house style. */
+  article.acta {
+    background: var(--paper); border: 1px solid var(--line); padding: 36px 40px; max-width: 760px; margin: 0 auto;
+    font-family: var(--font-text); font-size: 13.5px; line-height: 1.5; text-align: justify; hyphens: auto;
+  }
+  @media (max-width: 600px) { article.acta { padding: 22px 18px; } }
+  article.acta[contenteditable="true"] { outline: 2px dashed var(--accent); outline-offset: 6px; }
+  article.acta h1 { font-size: 19px; text-align: left; margin-bottom: 6px; }
+  article.acta h2 { font-size: 13.5px; text-transform: uppercase; letter-spacing: 0.06em; margin: 22px 0 8px; text-align: left; color: var(--accent); }
+  article.acta h3 { font-size: 13.5px; margin: 12px 0 4px; text-align: left; }
+  article.acta p { margin: 0 0 8px; }
+  article.acta ul, article.acta ol { margin: 0 0 8px; padding-left: 22px; }
+  article.acta li { margin-bottom: 4px; }
+  article.acta table { width: 100%; border-collapse: collapse; font-size: 12.5px; text-align: left; margin-bottom: 8px; }
+  article.acta th, article.acta td { border: 1px solid var(--line); padding: 5px 7px; vertical-align: top; }
+  article.acta th { background: var(--bg); font-weight: 600; }
+  article.acta .cab { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 14px; font-size: 12.5px; margin: 12px 0 4px; text-align: left; }
+  article.acta .cab dt { color: var(--ink-soft); }
+  article.acta .cab dd { margin: 0; }
+  article.acta footer { margin-top: 28px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 11.5px; color: var(--ink-soft); text-align: left; }
+  .table-wrap { overflow-x: auto; }
+
+  /* Lists for puntos / acuerdos */
+  ol.items { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; counter-reset: item; }
+  ol.items li { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); }
+  ol.items li::before { counter-increment: item; content: counter(item); font-variant-numeric: tabular-nums; color: var(--accent); font-weight: 600; }
+  ol.items .t { min-width: 0; }
+  ol.items .tag { display: inline-block; font-size: 11.5px; color: var(--ink-soft); border: 1px solid var(--line); border-radius: 4px; padding: 0 6px; margin-top: 6px; margin-right: 6px; }
+  ol.items .who { font-size: 12.5px; color: var(--ink-soft); margin-top: 4px; }
+  ol.items .who b { color: var(--ink); font-weight: 600; }
+
+  /* Tasks table */
+  table.tasks { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  table.tasks th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-soft); padding: 6px 8px; border-bottom: 1px solid var(--line-strong); }
+  table.tasks td { padding: 4px 6px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  table.tasks input[type="text"], table.tasks input[type="date"], table.tasks select { border-color: transparent; padding: 6px 6px; background: transparent; }
+  table.tasks input[type="text"]:hover, table.tasks input[type="date"]:hover, table.tasks select:hover { border-color: var(--line-strong); }
+  table.tasks input[type="text"]:focus, table.tasks input[type="date"]:focus, table.tasks select:focus { border-color: var(--accent); background: var(--paper); }
+  table.tasks tr.done td input[type="text"] { text-decoration: line-through; color: var(--ink-soft); }
+  table.tasks td.chk { width: 32px; text-align: center; }
+  table.tasks td.del { width: 36px; text-align: center; }
+  table.tasks .pri-alta { color: var(--danger); font-weight: 600; }
+  table.tasks .pri-media { color: var(--warn); }
+  table.tasks input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--accent); }
+  .origen { font-size: 12px; color: var(--ink-soft); padding: 0 6px 8px; }
+
+  /* Dialogs */
+  dialog { border: 1px solid var(--line-strong); border-radius: var(--radius); padding: 0; max-width: min(560px, calc(100vw - 32px)); width: 100%; color: var(--ink); background: var(--paper); }
+  dialog::backdrop { background: rgba(31, 32, 28, 0.35); }
+  dialog .dhead { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+  dialog .dhead h3 { font-size: 15px; }
+  dialog .dhead .btn { margin-left: auto; }
+  dialog .dbody { padding: 12px 16px 16px; display: grid; gap: 10px; max-height: 70vh; overflow: auto; }
+  .rec { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer; text-align: left; background: var(--paper); width: 100%; }
+  .rec:hover { border-color: var(--accent); }
+  .rec .n { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+  .rec .d { font-size: 12.5px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+  .rec .dur { grid-row: 1 / span 2; align-self: center; font-size: 12.5px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+
+  .toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); background: var(--ink); color: var(--paper); padding: 9px 14px; border-radius: var(--radius); font-size: 13.5px; max-width: calc(100vw - 32px); z-index: 20; }
+  .notice { border: 1px solid var(--line); border-left: 3px solid var(--warn); background: var(--warn-soft); padding: 10px 12px; font-size: 13.5px; border-radius: var(--radius); }
+  .notice a { color: var(--accent); }
+  .prog { height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; }
+  .prog > div { height: 100%; background: var(--accent); width: 0; transition: width 0.3s; }
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <h1>Acta Rápida <small>De la transcripción al acta, los acuerdos y las tareas</small></h1>
+    <div class="steps" aria-hidden="true">
+      <span data-n="1" class="on" id="st1">Transcripción</span>
+      <span data-n="2" id="st2">Acta</span>
+      <span data-n="3" id="st3">Acuerdos y tareas</span>
+    </div>
+  </header>
+
+  <div id="noClaude" class="notice" hidden>
+    Esta página genera el acta con Claude desde claude.ai. Abierta fuera de claude.ai solo permite preparar la transcripción.
+  </div>
+
+  <div class="layout">
+    <!-- ENTRADA -->
+    <section class="panel" aria-labelledby="h-entrada">
+      <div class="head">
+        <h2 id="h-entrada">1 · Transcripción</h2>
+        <span id="exampleTag" class="example-tag">Ejemplo cargado · sustitúyelo por tu transcripción</span>
+      </div>
+      <div class="body">
+        <div>
+          <div class="eyebrow" style="margin-bottom:6px">Origen</div>
+          <div class="chips" id="sourceChips" role="group" aria-label="Origen de la transcripción">
+            <button class="chip" type="button" data-src="Plaud">Plaud</button>
+            <button class="chip" type="button" data-src="Microsoft Teams">Teams</button>
+            <button class="chip" type="button" data-src="Google Meet">Meet</button>
+            <button class="chip" type="button" data-src="Otro">Otro</button>
+          </div>
+        </div>
+
+        <div class="toolbar">
+          <button class="btn" type="button" id="btnPlaud" title="Elegir una grabación de tu cuenta de Plaud">Importar de Plaud</button>
+          <label class="btn" for="fileIn">Subir .txt / .vtt / .srt</label>
+          <input id="fileIn" type="file" accept=".txt,.vtt,.srt,.md,text/plain,text/vtt" hidden>
+          <button class="btn ghost" type="button" id="btnNormalize" title="Quitar marcas de tiempo y unir intervenciones">Limpiar formato</button>
+          <button class="btn ghost" type="button" id="btnClear">Vaciar</button>
+        </div>
+
+        <textarea id="transcript" placeholder="Pega aquí la transcripción. Formatos habituales:&#10;Teams:  [00:12:03] Ana López: Propongo...&#10;Meet:   Ana López  10:02 AM&#10;        Propongo...&#10;Plaud:  Speaker 1  00:12:03&#10;        Propongo..." spellcheck="false" aria-label="Transcripción"></textarea>
+        <div class="stats" id="stats"></div>
+
+        <details class="meta" id="metaDetails">
+          <summary>Datos de la reunión</summary>
+          <div class="grid">
+            <label class="f full">Título<input type="text" id="mTitulo" placeholder="Se propondrá a partir de la transcripción"></label>
+            <label class="f">Fecha<input type="date" id="mFecha"></label>
+            <label class="f">Hora de inicio<input type="time" id="mHora"></label>
+            <label class="f full">Asistentes (uno por línea o separados por comas)<textarea id="mAsistentes" placeholder="Se detectan a partir de los hablantes"></textarea></label>
+            <label class="f">Convoca<input type="text" id="mConvoca"></label>
+            <label class="f">Redacta el acta<input type="text" id="mRedacta"></label>
+            <label class="f full">Contexto adicional para Claude (opcional)<textarea id="mContexto" placeholder="Ej.: siglas del proyecto, nombres correctos de personas o empresas, qué interesa destacar"></textarea></label>
+          </div>
+        </details>
+
+        <div class="toolbar">
+          <button class="btn primary" type="button" id="btnGen">Generar acta, puntos clave y tareas</button>
+          <button class="btn" type="button" id="btnStop" hidden>Detener</button>
+        </div>
+        <div class="prog" id="prog" hidden><div></div></div>
+        <div class="status" id="status" role="status" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- SALIDA -->
+    <section class="panel" aria-labelledby="h-salida">
+      <div class="tabs" role="tablist">
+        <button class="tab" role="tab" aria-selected="true" data-tab="acta" id="tab-acta">Acta</button>
+        <button class="tab" role="tab" aria-selected="false" data-tab="puntos" id="tab-puntos">Puntos clave<span class="count" id="cPuntos" hidden>0</span></button>
+        <button class="tab" role="tab" aria-selected="false" data-tab="acuerdos" id="tab-acuerdos">Acuerdos<span class="count" id="cAcuerdos" hidden>0</span></button>
+        <button class="tab" role="tab" aria-selected="false" data-tab="tareas" id="tab-tareas">Tareas<span class="count" id="cTareas" hidden>0</span></button>
+      </div>
+
+      <div class="tabpanel" id="panel-acta" role="tabpanel">
+        <div class="empty" id="emptyActa">
+          <strong>Aquí aparecerá el acta</strong>
+          <span class="small">Pega la transcripción y pulsa «Generar». El acta sigue el formato de la casa: Helvetica, interlineado 1,5, texto justificado.</span>
+          <div class="what">
+            <div>Encabezado con fecha, asistentes, convocante y redactor</div>
+            <div>Orden del día y desarrollo por temas</div>
+            <div>Acuerdos adoptados con responsable y plazo</div>
+            <div>Tareas, asuntos pendientes y próxima reunión</div>
+          </div>
+        </div>
+        <div id="actaWrap" hidden>
+          <div class="actions">
+            <button class="btn" type="button" id="btnEdit" aria-pressed="false">Editar texto</button>
+            <button class="btn" type="button" id="btnCopyActa">Copiar</button>
+            <button class="btn" type="button" id="btnDlMd">Descargar .md</button>
+            <button class="btn" type="button" id="btnDlHtml">Descargar .html</button>
+            <button class="btn right" type="button" id="btnDocs" title="Crea un documento editable en Claude Docs, exportable a Word o PDF">Crear en Claude Docs</button>
+          </div>
+          <div class="table-wrap"><article class="acta" id="acta" lang="es"></article></div>
+          <div class="status" id="actaStatus"></div>
+        </div>
+      </div>
+
+      <div class="tabpanel" id="panel-puntos" role="tabpanel" hidden>
+        <div class="actions">
+          <span class="muted small">Lo más relevante de la reunión, en orden de aparición.</span>
+          <button class="btn right" type="button" id="btnCopyPuntos">Copiar lista</button>
+        </div>
+        <ol class="items" id="listPuntos"></ol>
+      </div>
+
+      <div class="tabpanel" id="panel-acuerdos" role="tabpanel" hidden>
+        <div class="actions">
+          <span class="muted small">Decisiones adoptadas. Cada acuerdo con responsable o plazo genera una tarea.</span>
+          <button class="btn right" type="button" id="btnCopyAcuerdos">Copiar lista</button>
+        </div>
+        <ol class="items" id="listAcuerdos"></ol>
+      </div>
+
+      <div class="tabpanel" id="panel-tareas" role="tabpanel">
+        <div class="actions">
+          <button class="btn" type="button" id="btnAddTask">Añadir tarea</button>
+          <button class="btn" type="button" id="btnCopyTasks">Copiar como lista</button>
+          <button class="btn" type="button" id="btnDlCsv">Descargar .csv</button>
+          <span class="muted small right" id="taskSummary"></span>
+        </div>
+        <div class="table-wrap">
+          <table class="tasks" id="tasksTable">
+            <thead><tr><th></th><th>Tarea</th><th>Responsable</th><th>Fecha límite</th><th>Prioridad</th><th></th></tr></thead>
+            <tbody id="tasksBody"></tbody>
+          </table>
+        </div>
+        <div class="empty small" id="emptyTasks">Sin tareas todavía. Se crearán a partir de los acuerdos de la reunión, y puedes añadir las tuyas.</div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<dialog id="plaudDlg" aria-labelledby="plaudTitle">
+  <div class="dhead"><h3 id="plaudTitle">Grabaciones en Plaud</h3><button class="btn ghost" type="button" id="plaudClose" aria-label="Cerrar">✕</button></div>
+  <div class="dbody" id="plaudBody"><div class="status">Cargando…</div></div>
+</dialog>
+
+<script>
+(() => {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+  // ---------- state ----------
+  const state = {
+    source: "Otro",
+    result: null,       // parsed JSON from Claude
+    tasks: [],          // editable tasks
+    isExample: true,
+  };
+  let sample = null, downloads = null, mcp = null, ctl = null;
+
+  const EXAMPLE = `[00:00:04] Ana López: Buenos días a todos. Empezamos con el seguimiento del proyecto de la plataforma de asociados.
+[00:00:21] Carlos Ruiz: Por mi parte, el módulo de altas ya está en pruebas. Nos faltan los textos legales del formulario.
+[00:00:40] Marta Gil: Los textos legales los puedo tener revisados el viernes 12 de diciembre. Necesito que alguien me pase la última versión de la política de privacidad.
+[00:00:58] Ana López: Carlos, ¿se la pasas hoy?
+[00:01:02] Carlos Ruiz: Sí, se la paso esta tarde.
+[00:01:10] Ana López: Segundo punto: la propuesta comercial para la federación. Hemos recibido su contrapropuesta y piden una rebaja del 15 %.
+[00:01:32] Marta Gil: Yo no bajaría más de un 8 %, y a cambio pediría que firmen por dos años.
+[00:01:45] Carlos Ruiz: De acuerdo. Además podríamos quitar la formación presencial del paquete y dejarla como opcional.
+[00:02:01] Ana López: Entonces quedamos así: contraoferta con el 8 % de descuento, dos años y formación presencial opcional. La redacto yo y la envío antes del miércoles.
+[00:02:20] Marta Gil: Perfecto. Un tema más: el informe de brecha salarial hay que entregarlo en marzo y todavía no tenemos los datos de nóminas de dos empresas.
+[00:02:38] Carlos Ruiz: Yo las llamo esta semana. Si no responden, lo escalamos a la dirección de cada una.
+[00:02:50] Ana López: Bien. Lo dejamos como pendiente de seguimiento para la próxima reunión, que será el lunes 15 a las 10.
+[00:03:02] Ana López: Nada más por hoy. Gracias.`;
+
+  // ---------- helpers ----------
+  const toast = (msg) => {
+    const t = document.createElement("div"); t.className = "toast"; t.textContent = msg; document.body.appendChild(t);
+    setTimeout(() => t.remove(), 2600);
+  };
+  const setStatus = (msg, kind = "") => { const s = $("status"); s.textContent = msg; s.className = "status " + kind; };
+  const setStep = (n) => { [1, 2, 3].forEach((i) => $("st" + i).classList.toggle("on", i <= n)); };
+  async function copyText(text, okMsg = "Copiado") {
+    try { await navigator.clipboard.writeText(text); toast(okMsg); }
+    catch { // fallback: select in a temp textarea
+      const ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select();
+      try { document.execCommand("copy"); toast(okMsg); } catch { toast("No se pudo copiar. Selecciona el texto y cópialo a mano."); }
+      ta.remove();
+    }
+  }
+  async function saveFile(filename, data, fallbackText) {
+    if (downloads) {
+      try { await downloads.save({ filename, data }); toast("Archivo guardado"); return; }
+      catch (e) {
+        if (e && e.code === "declined") return;
+        if (e && (e.code === "host_unavailable")) { toast("Este dispositivo no permite guardar archivos. Abre la página en un ordenador."); return; }
+      }
+    }
+    await copyText(fallbackText ?? (typeof data === "string" ? data : ""), "La descarga no está disponible aquí: contenido copiado al portapapeles");
+  }
+  const todayISO = () => new Date().toISOString().slice(0, 10);
+  const fmtDateES = (iso) => {
+    if (!iso) return "";
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso); if (!m) return iso;
+    const meses = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
+    return `${parseInt(m[3], 10)} de ${meses[parseInt(m[2], 10) - 1]} de ${m[1]}`;
+  };
+  function persist() {
+    try {
+      localStorage.setItem("acta-rapida:v1", JSON.stringify({
+        transcript: $("transcript").value, source: state.source, isExample: state.isExample,
+        meta: readMeta(), result: state.result, tasks: state.tasks, actaHtml: $("acta").innerHTML || null,
+      }));
+    } catch {}
+  }
+  function readMeta() {
+    return { titulo: $("mTitulo").value.trim(), fecha: $("mFecha").value, hora: $("mHora").value,
+      asistentes: $("mAsistentes").value.trim(), convoca: $("mConvoca").value.trim(), redacta: $("mRedacta").value.trim(), contexto: $("mContexto").value.trim() };
+  }
+  function writeMeta(m) {
+    if (!m) return;
+    $("mTitulo").value = m.titulo || ""; $("mFecha").value = m.fecha || ""; $("mHora").value = m.hora || "";
+    $("mAsistentes").value = m.asistentes || ""; $("mConvoca").value = m.convoca || ""; $("mRedacta").value = m.redacta || ""; $("mContexto").value = m.contexto || "";
+  }
+
+  // ---------- transcript parsing ----------
+  const TIME = String.raw`(?:\d{1,2}:)?\d{1,2}:\d{2}(?:[.,]\d{1,3})?`;
+  const reVttCue = new RegExp(`^${TIME}\\s*-->\\s*${TIME}.*$`);
+  const reOnlyTime = new RegExp(`^\\[?${TIME}\\]?\\s*(?:[AaPp]\\.?[Mm]\\.?)?$`);
+  const reTeams = new RegExp(`^\\[?(${TIME})\\]?\\s+([^:]{2,60}?)\\s*:\\s*(.*)$`);          // [00:12:03] Ana: texto
+  const reNameTime = new RegExp(`^([^\\d:\\[\\]][^:\\[\\]]{1,59}?)\\s{1,}\\(?(${TIME})\\s*(?:[AaPp]\\.?[Mm]\\.?)?\\)?\\s*:?$`); // Ana López  10:02 AM   |  Speaker 1  00:12:03
+  const looksLikeName = (s) => s.split(/\s+/).length <= 5 && !/[.,;!?]/.test(s);
+  const reTimeName = new RegExp(`^\\[?(${TIME})\\]?\\s*(?:[AaPp]\\.?[Mm]\\.?)?\\s+([^:]{2,60}?)\\s*$`);  // 00:12:03 Ana López
+  const reColon = /^([^:\n]{2,60}?)\s*:\s+(.*)$/;
+
+  function detectSource(raw) {
+    if (/\bSpeaker\s+\d+\b/.test(raw) || /plaud/i.test(raw)) return "Plaud";
+    if (/WEBVTT|<v\s/i.test(raw) || /^\[?\d{1,2}:\d{2}:\d{2}\]?[ \t]+[^:\n]+:/m.test(raw)) return "Microsoft Teams";
+    if (/\b\d{1,2}:\d{2}\s*[AP]\.?M\b/i.test(raw) || /Transcripción\s*$/mi.test(raw) || /Google\s*Meet/i.test(raw)) return "Google Meet";
+    return null;
+  }
+
+  function normalize(raw) {
+    const lines = raw.replace(/\r/g, "").split("\n");
+    const out = []; let speaker = null, buf = [];
+    const flush = () => { if (buf.length) { const text = buf.join(" ").replace(/\s+/g, " ").trim(); if (text) out.push({ speaker, text }); buf = []; } };
+    for (let line0 of lines) {
+      let line = line0.trim();
+      if (!line) { continue; }
+      if (/^WEBVTT/i.test(line) || /^NOTE\b/.test(line) || /^\d+$/.test(line) || reVttCue.test(line) || /^(Kind|Language):/i.test(line)) continue;
+      if (reOnlyTime.test(line)) continue;
+      // <v Nombre>texto</v>
+      const v = /^<v\s+([^>]+)>(.*?)(?:<\/v>)?$/i.exec(line);
+      if (v) { flush(); speaker = v[1].trim(); buf.push(v[2]); continue; }
+      line = line.replace(/<[^>]+>/g, "");
+      let m;
+      if ((m = reTeams.exec(line))) { flush(); speaker = m[2].trim(); buf.push(m[3]); continue; }
+      if ((m = reNameTime.exec(line)) && looksLikeName(m[1].trim())) { flush(); speaker = m[1].trim(); continue; }
+      if ((m = reTimeName.exec(line)) && m[2].length < 40 && looksLikeName(m[2].trim())) { flush(); speaker = m[2].trim(); continue; }
+      if ((m = reColon.exec(line)) && !/^(https?|nota|note)$/i.test(m[1]) && m[1].split(/\s+/).length <= 5) {
+        flush(); speaker = m[1].trim(); buf.push(m[2]); continue;
+      }
+      buf.push(line);
+    }
+    flush();
+    // merge consecutive same speaker
+    const merged = [];
+    for (const u of out) {
+      const last = merged[merged.length - 1];
+      if (last && last.speaker === u.speaker) last.text += " " + u.text; else merged.push({ ...u });
+    }
+    return merged;
+  }
+  const utterancesToText = (us) => us.map((u) => (u.speaker ? `${u.speaker}: ${u.text}` : u.text)).join("\n");
+
+  function updateStats() {
+    const raw = $("transcript").value;
+    const us = normalize(raw);
+    const words = raw.trim() ? raw.trim().split(/\s+/).length : 0;
+    const speakers = [...new Set(us.map((u) => u.speaker).filter(Boolean))];
+    $("stats").innerHTML = raw.trim()
+      ? `<span><b>${words.toLocaleString("es-ES")}</b> palabras</span><span><b>${us.length}</b> intervenciones</span><span><b>${speakers.length}</b> hablantes${speakers.length ? ": " + esc(speakers.slice(0, 6).join(", ")) + (speakers.length > 6 ? "…" : "") : ""}</span>`
+      : "";
+    if (!state.sourceManual) {
+      const d = detectSource(raw);
+      if (d) setSource(d, false);
+    }
+    if (!$("mAsistentes").value.trim() && speakers.length) $("mAsistentes").placeholder = "Detectados: " + speakers.join(", ");
+    $("btnGen").disabled = words < 20;
+    return { us, words, speakers };
+  }
+  function setSource(src, manual) {
+    state.source = src; if (manual) state.sourceManual = true;
+    document.querySelectorAll("#sourceChips .chip").forEach((c) => c.setAttribute("aria-pressed", String(c.dataset.src === src)));
+  }
+
+  // ---------- generation ----------
+  const SCHEMA = `{
+  "titulo": "string (título breve y descriptivo de la reunión)",
+  "fecha": "YYYY-MM-DD o null si no consta",
+  "asistentes": ["string"],
+  "resumen": "string (3 a 5 frases, registro formal)",
+  "orden_del_dia": ["string"],
+  "desarrollo": [{"tema": "string", "contenido": "string (1 a 3 párrafos: qué se expuso, posturas, datos citados)"}],
+  "puntos_clave": [{"texto": "string (una frase)", "tema": "string (etiqueta corta)"}],
+  "acuerdos": [{"texto": "string (decisión concreta)", "responsable": "string o null", "fecha": "YYYY-MM-DD, texto como 'antes del miércoles', o null"}],
+  "tareas": [{"titulo": "string (verbo en infinitivo + objeto)", "responsable": "string o null", "fecha_limite": "YYYY-MM-DD o null", "prioridad": "alta|media|baja", "origen": "string (de qué acuerdo o intervención nace)"}],
+  "pendientes": ["string (asuntos abiertos sin decisión)"],
+  "proxima_reunion": "string o null"
+}`;
+
+  function buildPrompt(text, meta, notesMode) {
+    const hoy = todayISO();
+    const ctx = [];
+    if (meta.titulo) ctx.push(`Título indicado por el usuario: ${meta.titulo}`);
+    if (meta.fecha) ctx.push(`Fecha de la reunión: ${meta.fecha}`);
+    if (meta.hora) ctx.push(`Hora de inicio: ${meta.hora}`);
+    if (meta.asistentes) ctx.push(`Asistentes indicados: ${meta.asistentes}`);
+    if (meta.convoca) ctx.push(`Convoca: ${meta.convoca}`);
+    if (meta.contexto) ctx.push(`Contexto adicional: ${meta.contexto}`);
+    ctx.push(`Plataforma u origen de la transcripción: ${state.source}`);
+    ctx.push(`Fecha de hoy: ${hoy}`);
+    return `Eres un asistente que redacta actas de reunión en español, con registro formal y preciso.
+
+REGLAS
+- Usa solo lo que dice la transcripción. No inventes datos, nombres, cifras ni fechas.
+- Si un dato es dudoso, escríbelo con la expresión "(por confirmar)".
+- Convierte fechas relativas ("el viernes", "antes del miércoles") a YYYY-MM-DD solo si la fecha de la reunión permite calcularlas con seguridad; si no, deja el texto literal en "fecha" y null en "fecha_limite".
+- Un acuerdo es una decisión adoptada o un compromiso aceptado. Un asunto debatido sin decisión va a "pendientes".
+- Crea una tarea por cada compromiso con acción concreta. Si un acuerdo implica varias acciones, crea varias tareas. Responsable null si no consta.
+- Prioridad: "alta" si tiene plazo en los próximos 7 días o se marca como urgente; "baja" si es informativa o sin plazo; "media" en los demás casos.
+- Puntos clave: entre 5 y 12, una frase cada uno, lo que una persona ausente necesita saber.
+- Nombres de personas: respeta los que aparecen; si la transcripción usa "Speaker 1", mantenlo.
+- Nada de florituras ni frases hechas. Frases cortas.
+
+DATOS DE LA REUNIÓN
+${ctx.join("\n")}
+
+${notesMode ? "NOTAS PARCIALES DE LA REUNIÓN (extraídas por tramos de la transcripción, en orden)" : "TRANSCRIPCIÓN"}
+<<<
+${text}
+>>>
+
+FORMATO DE RESPUESTA
+Responde únicamente con un objeto JSON válido con exactamente esta forma, sin texto antes ni después:
+${SCHEMA}`;
+  }
+
+  function buildChunkPrompt(chunk, i, n) {
+    return `Lee este tramo ${i + 1} de ${n} de la transcripción de una reunión y extrae notas fieles en español. No inventes nada.
+Responde solo con JSON: {"temas_tratados":[{"tema":"string","resumen":"string (2-4 frases con datos y posturas)"}],"acuerdos":["string con responsable y plazo si constan"],"tareas":["string con responsable y plazo si constan"],"pendientes":["string"],"datos_citados":["cifras, fechas, nombres relevantes"]}
+
+TRAMO
+<<<
+${chunk}
+>>>`;
+  }
+
+  function splitChunks(text, maxLen = 90000) {
+    const lines = text.split("\n"); const chunks = []; let cur = [];
+    let len = 0;
+    for (const l of lines) { if (len + l.length > maxLen && cur.length) { chunks.push(cur.join("\n")); cur = []; len = 0; } cur.push(l); len += l.length + 1; }
+    if (cur.length) chunks.push(cur.join("\n"));
+    return chunks;
+  }
+
+  const ERR_COPY = {
+    not_granted: "No has permitido que esta página use Claude. Puedes cambiarlo en el menú de permisos del artefacto.",
+    sampling_disabled: "Claude no está disponible en esta cuenta.",
+    rate_limited: "Has alcanzado el límite de uso de Claude por ahora. Inténtalo más tarde.",
+    prompt_too_large: "La transcripción es demasiado larga para una sola pasada. Recórtala o divídela en dos reuniones.",
+    refused: "Claude no ha podido procesar este contenido. Revisa la transcripción e inténtalo con otra redacción.",
+    invalid_json: "La respuesta no llegó con el formato esperado. Vuelve a pulsar «Generar».",
+    empty_completion: "Claude no devolvió texto. Vuelve a intentarlo.",
+    session_expired: "Tu sesión de claude.ai ha caducado. Vuelve a iniciar sesión.",
+    cancelled: "Generación detenida.",
+  };
+  const errCopy = (e) => ERR_COPY[e && e.code] || "Se produjo un error al contactar con Claude. Vuelve a intentarlo.";
+
+  async function generate() {
+    if (!sample) { setStatus("La generación con Claude solo funciona dentro de claude.ai.", "err"); return; }
+    const raw = $("transcript").value;
+    const { us } = updateStats();
+    const text = us.length >= 3 ? utterancesToText(us) : raw.trim();
+    if (text.length < 80) { setStatus("La transcripción es demasiado corta.", "warn"); return; }
+    const meta = readMeta();
+    ctl = new AbortController();
+    $("btnGen").disabled = true; $("btnStop").hidden = false;
+    $("btnGen").innerHTML = '<span class="spin"></span> Generando…';
+    $("prog").hidden = false; $("prog").firstElementChild.style.width = "5%";
+    try {
+      let result;
+      if (text.length > 140000) {
+        const chunks = splitChunks(text);
+        setStatus(`Transcripción larga: se analiza en ${chunks.length} tramos.`);
+        const notes = [];
+        for (let i = 0; i < chunks.length; i++) {
+          setStatus(`Analizando tramo ${i + 1} de ${chunks.length}…`);
+          const n = await sample.json(buildChunkPrompt(chunks[i], i, chunks.length), { signal: ctl.signal, cache: false });
+          notes.push(`### Tramo ${i + 1}\n` + JSON.stringify(n, null, 1));
+          $("prog").firstElementChild.style.width = (5 + (70 * (i + 1)) / chunks.length) + "%";
+        }
+        setStatus("Redactando el acta a partir de las notas…");
+        result = await sample.json(buildPrompt(notes.join("\n\n"), meta, true), { signal: ctl.signal, cache: false });
+      } else {
+        setStatus("Claude está leyendo la transcripción y redactando el acta. Suele tardar entre 20 y 90 segundos.");
+        $("prog").firstElementChild.style.width = "30%";
+        result = await sample.json(buildPrompt(text, meta, false), { signal: ctl.signal, cache: false });
+      }
+      $("prog").firstElementChild.style.width = "100%";
+      if (!result || typeof result !== "object" || Array.isArray(result)) throw { code: "invalid_json" };
+      applyResult(result, meta);
+      setStatus("Acta generada. Revisa el texto, los acuerdos y las tareas antes de compartirlo.");
+      setStep(3);
+      if (window.matchMedia("(max-width: 900px)").matches) $("panel-acta").scrollIntoView({ behavior: "smooth", block: "start" });
+    } catch (e) {
+      setStatus(errCopy(e), e && e.code === "cancelled" ? "" : "err");
+    } finally {
+      $("btnGen").disabled = false; $("btnStop").hidden = true; $("btnGen").textContent = "Generar acta, puntos clave y tareas";
+      setTimeout(() => { $("prog").hidden = true; $("prog").firstElementChild.style.width = "0"; }, 600);
+      ctl = null;
+    }
+  }
+
+  // ---------- rendering ----------
+  const arr = (x) => (Array.isArray(x) ? x : []);
+  const str = (x) => (x == null ? "" : String(x));
+
+  function applyResult(r, meta) {
+    state.result = r;
+    // tasks from result (+ acuerdos with responsable that lack a task)
+    state.tasks = arr(r.tareas).map((t, i) => ({
+      id: "t" + Date.now() + i, done: false, titulo: str(t.titulo), responsable: str(t.responsable),
+      fecha: /^\d{4}-\d{2}-\d{2}$/.test(str(t.fecha_limite)) ? str(t.fecha_limite) : "", prioridad: ["alta", "media", "baja"].includes(t.prioridad) ? t.prioridad : "media", origen: str(t.origen),
+    }));
+    if (!meta.titulo && r.titulo) $("mTitulo").value = str(r.titulo);
+    if (!meta.fecha && /^\d{4}-\d{2}-\d{2}$/.test(str(r.fecha))) $("mFecha").value = r.fecha;
+    if (!meta.asistentes && arr(r.asistentes).length) $("mAsistentes").value = arr(r.asistentes).map(str).join("\n");
+    renderActa(); renderPuntos(); renderAcuerdos(); renderTasks();
+    $("emptyActa").hidden = true; $("actaWrap").hidden = false;
+    persist();
+  }
+
+  function actaMetaRows() {
+    const m = readMeta();
+    const asist = m.asistentes ? m.asistentes.split(/\n|,|;/).map((s) => s.trim()).filter(Boolean) : arr(state.result?.asistentes).map(str);
+    const rows = [];
+    rows.push(["Fecha", m.fecha ? fmtDateES(m.fecha) : (state.result?.fecha ? fmtDateES(str(state.result.fecha)) : "Por confirmar")]);
+    if (m.hora) rows.push(["Hora de inicio", m.hora]);
+    rows.push(["Modalidad", state.source === "Otro" ? "Reunión en línea" : `Reunión en línea (${state.source})`]);
+    rows.push(["Asistentes", asist.length ? asist.join(", ") : "Por confirmar"]);
+    if (m.convoca) rows.push(["Convoca", m.convoca]);
+    if (m.redacta) rows.push(["Redacta", m.redacta]);
+    return rows;
+  }
+
+  function renderActa() {
+    const r = state.result; if (!r) return;
+    const m = readMeta();
+    const titulo = m.titulo || str(r.titulo) || "Acta de reunión";
+    let h = `<h1>Acta: ${esc(titulo)}</h1>`;
+    h += `<dl class="cab">${actaMetaRows().map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>`;
+    if (r.resumen) h += `<h2>Resumen</h2><p>${esc(r.resumen)}</p>`;
+    if (arr(r.orden_del_dia).length) h += `<h2>Orden del día</h2><ol>${arr(r.orden_del_dia).map((x) => `<li>${esc(x)}</li>`).join("")}</ol>`;
+    if (arr(r.desarrollo).length) {
+      h += `<h2>Desarrollo de la reunión</h2>`;
+      arr(r.desarrollo).forEach((d, i) => { h += `<h3>${i + 1}. ${esc(d.tema)}</h3>` + str(d.contenido).split(/\n{2,}/).map((p) => `<p>${esc(p)}</p>`).join(""); });
+    }
+    h += `<h2>Acuerdos adoptados</h2>`;
+    h += arr(r.acuerdos).length
+      ? `<ol>${arr(r.acuerdos).map((a) => `<li>${esc(a.texto)}${a.responsable ? ` <em>(Responsable: ${esc(a.responsable)}${a.fecha ? `; plazo: ${esc(fmtDateES(str(a.fecha)))}` : ""})</em>` : (a.fecha ? ` <em>(Plazo: ${esc(fmtDateES(str(a.fecha)))})</em>` : "")}</li>`).join("")}</ol>`
+      : `<p>No se adoptaron acuerdos formales.</p>`;
+    if (state.tasks.length) {
+      h += `<h2>Tareas</h2><table><thead><tr><th>Tarea</th><th>Responsable</th><th>Fecha límite</th><th>Prioridad</th></tr></thead><tbody>`;
+      h += state.tasks.map((t) => `<tr><td>${esc(t.titulo)}</td><td>${esc(t.responsable || "Por asignar")}</td><td>${esc(t.fecha ? fmtDateES(t.fecha) : "Sin plazo")}</td><td>${esc(t.prioridad)}</td></tr>`).join("");
+      h += `</tbody></table>`;
+    }
+    if (arr(r.pendientes).length) h += `<h2>Asuntos pendientes</h2><ul>${arr(r.pendientes).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`;
+    if (r.proxima_reunion) h += `<h2>Próxima reunión</h2><p>${esc(r.proxima_reunion)}</p>`;
+    h += `<footer>Acta generada a partir de la transcripción de la reunión y revisada por ${esc(m.redacta || "la persona que la redacta")}. Elaborado por otraforma.</footer>`;
+    $("acta").innerHTML = h;
+  }
+
+  function renderPuntos() {
+    const ps = arr(state.result?.puntos_clave);
+    $("listPuntos").innerHTML = ps.map((p) => `<li><div class="t">${esc(p.texto)}${p.tema ? `<br><span class="tag">${esc(p.tema)}</span>` : ""}</div></li>`).join("") || `<li><div class="t muted">Sin puntos clave.</div></li>`;
+    $("cPuntos").textContent = ps.length; $("cPuntos").hidden = !ps.length;
+  }
+  function renderAcuerdos() {
+    const as = arr(state.result?.acuerdos);
+    $("listAcuerdos").innerHTML = as.map((a) => `<li><div class="t">${esc(a.texto)}<div class="who">${a.responsable ? `Responsable: <b>${esc(a.responsable)}</b>` : "Sin responsable asignado"}${a.fecha ? ` · Plazo: <b>${esc(fmtDateES(str(a.fecha)))}</b>` : ""}</div></div></li>`).join("") || `<li><div class="t muted">No se adoptaron acuerdos formales.</div></li>`;
+    $("cAcuerdos").textContent = as.length; $("cAcuerdos").hidden = !as.length;
+  }
+
+  function renderTasks() {
+    const tb = $("tasksBody"); tb.innerHTML = "";
+    for (const t of state.tasks) {
+      const tr = document.createElement("tr"); tr.dataset.id = t.id; tr.className = t.done ? "done" : "";
+      tr.innerHTML = `
+        <td class="chk"><input type="checkbox" aria-label="Hecha" ${t.done ? "checked" : ""} data-k="done"></td>
+        <td><input type="text" data-k="titulo" aria-label="Tarea" placeholder="Describe la tarea"><div class="origen"></div></td>
+        <td><input type="text" data-k="responsable" aria-label="Responsable" placeholder="Por asignar"></td>
+        <td><input type="date" data-k="fecha" aria-label="Fecha límite"></td>
+        <td><select data-k="prioridad" aria-label="Prioridad" class="pri-${esc(t.prioridad)}"><option value="alta">Alta</option><option value="media">Media</option><option value="baja">Baja</option></select></td>
+        <td class="del"><button class="btn ghost danger" type="button" aria-label="Eliminar tarea" data-del>✕</button></td>`;
+      tr.querySelector('[data-k="titulo"]').value = t.titulo;
+      tr.querySelector('[data-k="responsable"]').value = t.responsable;
+      tr.querySelector('[data-k="fecha"]').value = t.fecha;
+      tr.querySelector('[data-k="prioridad"]').value = t.prioridad;
+      const og = tr.querySelector(".origen"); if (t.origen) og.textContent = "Origen: " + t.origen; else og.remove();
+      tb.appendChild(tr);
+    }
+    const n = state.tasks.length, done = state.tasks.filter((t) => t.done).length;
+    $("cTareas").textContent = n; $("cTareas").hidden = !n;
+    $("emptyTasks").hidden = n > 0; $("tasksTable").hidden = n === 0;
+    $("taskSummary").textContent = n ? `${done} de ${n} completadas` : "";
+  }
+  $("tasksBody").addEventListener("input", (e) => {
+    const tr = e.target.closest("tr"); const t = state.tasks.find((x) => x.id === tr.dataset.id); if (!t) return;
+    const k = e.target.dataset.k; if (!k) return;
+    t[k] = k === "done" ? e.target.checked : e.target.value;
+    if (k === "done") tr.className = t.done ? "done" : "";
+    if (k === "prioridad") e.target.className = "pri-" + t.prioridad;
+    $("taskSummary").textContent = `${state.tasks.filter((x) => x.done).length} de ${state.tasks.length} completadas`;
+    if (!$("acta").isContentEditable) renderActa();
+    persist();
+  });
+  $("tasksBody").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-del]"); if (!b) return;
+    const tr = b.closest("tr"); state.tasks = state.tasks.filter((x) => x.id !== tr.dataset.id); renderTasks(); if (!$("acta").isContentEditable) renderActa(); persist();
+  });
+  $("btnAddTask").onclick = () => {
+    state.tasks.push({ id: "t" + Date.now(), done: false, titulo: "", responsable: "", fecha: "", prioridad: "media", origen: "" });
+    renderTasks(); $("tasksBody").lastElementChild.querySelector('[data-k="titulo"]').focus(); persist();
+  };
+
+  // ---------- exports ----------
+  function domToMarkdown(root) {
+    const walk = (node, depth = 0) => {
+      let md = "";
+      for (const n of node.childNodes) {
+        if (n.nodeType === 3) { md += n.textContent.replace(/\s+/g, " "); continue; }
+        if (n.nodeType !== 1) continue;
+        const tag = n.tagName.toLowerCase(); const inner = () => walk(n, depth);
+        switch (tag) {
+          case "h1": md += `# ${inner().trim()}\n\n`; break;
+          case "h2": md += `## ${inner().trim()}\n\n`; break;
+          case "h3": md += `### ${inner().trim()}\n\n`; break;
+          case "p": md += `${inner().trim()}\n\n`; break;
+          case "em": case "i": md += `*${inner().trim()}*`; break;
+          case "strong": case "b": md += `**${inner().trim()}**`; break;
+          case "br": md += "  \n"; break;
+          case "ul": case "ol": {
+            let i = 0; for (const li of n.children) { if (li.tagName.toLowerCase() !== "li") continue; i++; md += `${tag === "ol" ? i + "." : "-"} ${walk(li, depth + 1).trim()}\n`; } md += "\n"; break;
+          }
+          case "dl": { for (const c of n.children) { if (c.tagName.toLowerCase() === "dt") md += `**${c.textContent.trim()}:** `; else md += `${c.textContent.trim()}  \n`; } md += "\n"; break; }
+          case "table": {
+            const rows = [...n.querySelectorAll("tr")];
+            rows.forEach((tr, ri) => {
+              const cells = [...tr.children].map((c) => c.textContent.trim().replace(/\|/g, "\\|"));
+              md += `| ${cells.join(" | ")} |\n`;
+              if (ri === 0) md += `| ${cells.map(() => "---").join(" | ")} |\n`;
+            }); md += "\n"; break;
+          }
+          case "footer": md += `---\n${inner().trim()}\n`; break;
+          default: md += inner();
+        }
+      }
+      return md;
+    };
+    return walk(root).replace(/\n{3,}/g, "\n\n").trim() + "\n";
+  }
+  const slug = (s) => (s || "acta").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60);
+  const fileBase = () => `${$("mFecha").value || todayISO()}-acta-${slug($("mTitulo").value || state.result?.titulo)}`;
+
+  $("btnCopyActa").onclick = () => copyText(domToMarkdown($("acta")), "Acta copiada en formato Markdown");
+  $("btnDlMd").onclick = () => saveFile(fileBase() + ".md", domToMarkdown($("acta")));
+  $("btnDlHtml").onclick = () => {
+    const css = `body{font-family:Helvetica Neue,Helvetica,Arial,sans-serif;font-size:10pt;line-height:1.5;text-align:justify;max-width:720px;margin:40px auto;color:#1f201c}h1{font-size:15pt}h2{font-size:10pt;text-transform:uppercase;letter-spacing:.06em;margin-top:18pt;color:#2f6b5e}h3{font-size:10pt}table{border-collapse:collapse;width:100%;text-align:left}th,td{border:1px solid #ddd;padding:4px 6px;vertical-align:top}dl.cab{display:grid;grid-template-columns:max-content 1fr;gap:2px 14px}dl.cab dd{margin:0}footer{margin-top:24pt;border-top:1px solid #ddd;padding-top:8pt;color:#666;font-size:8.5pt}`;
+    const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${esc($("mTitulo").value || "Acta")}</title><style>${css}</style></head><body>${$("acta").innerHTML}</body></html>`;
+    saveFile(fileBase() + ".html", html, domToMarkdown($("acta")));
+  };
+  $("btnEdit").onclick = () => {
+    const on = $("acta").isContentEditable;
+    $("acta").contentEditable = on ? "false" : "true"; $("btnEdit").setAttribute("aria-pressed", String(!on)); $("btnEdit").textContent = on ? "Editar texto" : "Terminar edición";
+    if (!on) $("acta").focus(); else persist();
+    $("actaStatus").textContent = on ? "" : "Edita directamente sobre el acta. Al terminar, las exportaciones recogen tus cambios. Si cambias las tareas en su pestaña, el acta no se regenera mientras editas.";
+  };
+  $("acta").addEventListener("input", () => { if ($("acta").isContentEditable) persist(); });
+
+  $("btnCopyPuntos").onclick = () => copyText(arr(state.result?.puntos_clave).map((p, i) => `${i + 1}. ${str(p.texto)}`).join("\n"));
+  $("btnCopyAcuerdos").onclick = () => copyText(arr(state.result?.acuerdos).map((a, i) => `${i + 1}. ${str(a.texto)}${a.responsable ? ` (Responsable: ${a.responsable}${a.fecha ? `; plazo: ${fmtDateES(str(a.fecha))}` : ""})` : ""}`).join("\n"));
+  const tasksMd = () => state.tasks.map((t) => `- [${t.done ? "x" : " "}] ${t.titulo}${t.responsable ? ` — ${t.responsable}` : ""}${t.fecha ? ` — ${fmtDateES(t.fecha)}` : ""}${t.prioridad === "alta" ? " — prioridad alta" : ""}`).join("\n");
+  $("btnCopyTasks").onclick = () => copyText(tasksMd(), "Tareas copiadas como lista");
+  $("btnDlCsv").onclick = () => {
+    const q = (s) => `"${String(s ?? "").replace(/"/g, '""')}"`;
+    const rows = [["Tarea", "Responsable", "Fecha límite", "Prioridad", "Estado", "Origen", "Reunión"].map(q).join(";")];
+    for (const t of state.tasks) rows.push([t.titulo, t.responsable, t.fecha, t.prioridad, t.done ? "Hecha" : "Pendiente", t.origen, $("mTitulo").value].map(q).join(";"));
+    saveFile(fileBase() + "-tareas.csv", "\uFEFF" + rows.join("\r\n"), tasksMd());
+  };
+
+  // Claude Docs
+  $("btnDocs").onclick = async () => {
+    if (!mcp) { $("actaStatus").textContent = "Claude Docs solo está disponible dentro de claude.ai."; return; }
+    const md = domToMarkdown($("acta"));
+    const name = ("Acta: " + ($("mTitulo").value || str(state.result?.titulo) || "reunión")).replace(/[\r\n\t]/g, " ").slice(0, 200);
+    if (new TextEncoder().encode(md).length > 31000) { $("actaStatus").textContent = "El acta supera el tamaño que admite Claude Docs (32 KB). Descárgala en .md."; return; }
+    $("btnDocs").disabled = true; $("actaStatus").textContent = "Creando el documento en Claude Docs…";
+    try {
+      const res = await mcp.callTool("Claude Docs", "batch", { container: { kind: "project", create: { name, doc: { markdown: md } } }, batch: [] });
+      const p = res && res.payload && typeof res.payload === "object" ? res.payload : {};
+      if (p.url && /^https:\/\//.test(String(p.url))) {
+        $("actaStatus").innerHTML = `Documento creado. <a href="${esc(p.url)}" target="_blank" rel="noopener">Abrir en Claude Docs</a> (desde allí se exporta a Word o PDF).`;
+      } else $("actaStatus").textContent = "Documento creado en Claude Docs. Lo encontrarás en tu lista de documentos.";
+    } catch (e) {
+      const c = e && e.code;
+      $("actaStatus").textContent =
+        c === "approval_required" ? "Crear el documento necesita tu aprobación en claude.ai. Vuelve a pulsar el botón cuando se te pida." :
+        c === "server_not_connected" ? "Añade el conector «Claude Docs» en claude.ai › Settings › Connectors para crear documentos." :
+        c === "needs_reauth" ? "Vuelve a conectar «Claude Docs» en claude.ai › Settings › Connectors." :
+        c === "tool_error" ? "Claude Docs rechazó el contenido. Descarga el acta en .md como alternativa." :
+        "No se pudo confirmar la creación. Comprueba tu lista de Claude Docs antes de volver a intentarlo.";
+    } finally { $("btnDocs").disabled = false; }
+  };
+
+  // ---------- Plaud import ----------
+  const fmtDur = (ms) => { const s = Math.round((ms || 0) / 1000); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60); return h ? `${h} h ${String(m).padStart(2, "0")} min` : `${m} min`; };
+  const fmtWhen = (iso) => { if (!iso) return ""; const d = new Date(iso); return isNaN(d) ? String(iso).slice(0, 16) : d.toLocaleString("es-ES", { dateStyle: "medium", timeStyle: "short" }); };
+  const mcpErr = (e, server) => {
+    const c = e && e.code;
+    if (c === "server_not_connected" || c === "selection_required") return `Añade el conector «${server}» en claude.ai › Settings › Connectors.`;
+    if (c === "needs_reauth") return `Vuelve a conectar «${server}» en claude.ai › Settings › Connectors.`;
+    if (c === "not_in_manifest" || c === "blocked_by_policy") return `Esta página no tiene permiso para usar «${server}» en tu cuenta.`;
+    if (c === "approval_required") return "La llamada necesita tu aprobación en claude.ai.";
+    if (c === "tool_error") return `${server} devolvió un error: ${String(e.message || "").slice(0, 200)}`;
+    if (c === "server_unavailable") return `${server} no responde ahora. Inténtalo en un momento.`;
+    return `No se pudo conectar con ${server}.`;
+  };
+
+  let plaudPage = 1;
+  async function openPlaud(page = 1) {
+    const dlg = $("plaudDlg"), body = $("plaudBody");
+    if (!dlg.open) dlg.showModal();
+    body.innerHTML = `<div class="status">Cargando grabaciones…</div>`;
+    if (!mcp) { body.innerHTML = `<div class="notice">La importación desde Plaud solo funciona dentro de claude.ai con el conector Plaud añadido.</div>`; return; }
+    try {
+      const res = await mcp.callTool("Plaud", "list_files", { page, page_size: 20 }, { cache: { staleTime: 60000 } });
+      const p = res.payload || {}; const list = Array.isArray(p.data) ? p.data : [];
+      plaudPage = page;
+      if (!list.length) { body.innerHTML = `<div class="status">No hay grabaciones en esta página.</div>${page > 1 ? `<button class="btn" type="button" id="plaudPrev">Página anterior</button>` : ""}`; }
+      else {
+        body.innerHTML = `<div class="small muted">Elige una grabación. Se importa la transcripción con hablantes.</div>` +
+          list.map((r) => `<button class="rec" type="button" data-id="${esc(r.id)}" data-name="${esc(r.name)}" data-start="${esc(r.start_at || r.created_at || "")}"><span class="n">${esc(r.name || "Sin título")}</span><span class="dur">${esc(fmtDur(r.duration))}</span><span class="d">${esc(fmtWhen(r.start_at || r.created_at))}${r.is_team_file ? " · Team Files" : ""}</span></button>`).join("") +
+          `<div class="toolbar">${page > 1 ? `<button class="btn" type="button" id="plaudPrev">Anteriores</button>` : ""}${list.length >= 20 ? `<button class="btn" type="button" id="plaudNext">Siguientes</button>` : ""}</div>`;
+      }
+      body.querySelectorAll(".rec").forEach((b) => (b.onclick = () => importPlaud(b.dataset.id, b.dataset.name, b.dataset.start)));
+      const pv = $("plaudPrev"), nx = $("plaudNext"); if (pv) pv.onclick = () => openPlaud(page - 1); if (nx) nx.onclick = () => openPlaud(page + 1);
+    } catch (e) { body.innerHTML = `<div class="notice">${esc(mcpErr(e, "Plaud"))}</div>`; }
+  }
+  async function importPlaud(fileId, name, startAt) {
+    const body = $("plaudBody");
+    body.innerHTML = `<div class="status" id="plaudProg">Descargando transcripción…</div><div class="prog"><div id="plaudBar"></div></div>`;
+    try {
+      const segs = []; let cursor; let pages = 0; let total = 0;
+      do {
+        const input = { file_id: fileId, limit: 500 }; if (cursor) input.cursor = cursor;
+        const res = await mcp.callTool("Plaud", "get_transcript", input, { cache: false });
+        const p = res.payload;
+        if (Array.isArray(p)) break; // empty transcript
+        if (!p || typeof p !== "object") break;
+        for (const s of (Array.isArray(p.segments) ? p.segments : [])) segs.push({ speaker: str(s.speaker || s.original_speaker || ""), text: str(s.content), t: Number(s.start_time) || 0 });
+        total = Number(p.total) || total; cursor = p.complete === false && p.next_cursor ? p.next_cursor : null; pages++;
+        $("plaudProg").textContent = `Descargando transcripción… ${segs.length}${total ? " de " + total : ""} intervenciones`;
+        $("plaudBar").style.width = total ? Math.min(100, (100 * segs.length) / total) + "%" : "50%";
+      } while (cursor && pages < 60);
+      if (!segs.length) { body.innerHTML = `<div class="notice">Esta grabación no tiene transcripción disponible en Plaud.</div><button class="btn" type="button" id="plaudBack">Volver</button>`; $("plaudBack").onclick = () => openPlaud(plaudPage); return; }
+      const mmss = (ms) => { const s = Math.floor(ms / 1000); return `${String(Math.floor(s / 3600)).padStart(2, "0")}:${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; };
+      const text = segs.map((s) => `[${mmss(s.t)}] ${s.speaker || "Hablante"}: ${s.text}`).join("\n");
+      $("transcript").value = text; state.isExample = false; $("exampleTag").hidden = true;
+      setSource("Plaud", true);
+      if (name && !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(name)) $("mTitulo").value = name.replace(/^\d{1,2}-\d{1,2}\s+/, "");
+      if (startAt) { const d = new Date(startAt); if (!isNaN(d)) { $("mFecha").value = d.toISOString().slice(0, 10); $("mHora").value = d.toTimeString().slice(0, 5); } }
+      updateStats(); persist();
+      $("plaudDlg").close(); toast(`Transcripción importada: ${segs.length} intervenciones`);
+      setStatus("Transcripción importada de Plaud. Revisa los datos de la reunión y pulsa «Generar».");
+    } catch (e) { body.innerHTML = `<div class="notice">${esc(mcpErr(e, "Plaud"))}</div><button class="btn" type="button" id="plaudBack">Volver</button>`; $("plaudBack").onclick = () => openPlaud(plaudPage); }
+  }
+  $("btnPlaud").onclick = () => openPlaud(1);
+  $("plaudClose").onclick = () => $("plaudDlg").close();
+
+  // ---------- input wiring ----------
+  $("transcript").addEventListener("input", () => { if (state.isExample) { state.isExample = false; $("exampleTag").hidden = true; } updateStats(); setStep(1); persist(); });
+  $("transcript").addEventListener("paste", () => { state.isExample = false; $("exampleTag").hidden = true; state.sourceManual = false; });
+  ["mTitulo", "mFecha", "mHora", "mAsistentes", "mConvoca", "mRedacta", "mContexto"].forEach((id) => $(id).addEventListener("input", () => { if (state.result && !$("acta").isContentEditable) renderActa(); persist(); }));
+  document.querySelectorAll("#sourceChips .chip").forEach((c) => (c.onclick = () => { setSource(c.dataset.src, true); if (state.result && !$("acta").isContentEditable) renderActa(); persist(); }));
+  $("btnNormalize").onclick = () => {
+    const us = normalize($("transcript").value);
+    if (us.length < 2) { toast("No se detectaron intervenciones con hablante"); return; }
+    $("transcript").value = utterancesToText(us); updateStats(); persist(); toast("Formato limpiado: marcas de tiempo fuera, intervenciones unidas");
+  };
+  $("btnClear").onclick = () => { $("transcript").value = ""; state.isExample = false; $("exampleTag").hidden = true; state.sourceManual = false; updateStats(); persist(); };
+  $("fileIn").addEventListener("change", async () => {
+    const f = $("fileIn").files[0]; if (!f) return;
+    const txt = await f.text(); $("transcript").value = txt; state.isExample = false; $("exampleTag").hidden = true; state.sourceManual = false;
+    if (/\.vtt$/i.test(f.name) && !state.sourceManual) setSource("Microsoft Teams", false);
+    updateStats(); persist(); $("fileIn").value = "";
+  });
+  const ta = $("transcript");
+  ta.addEventListener("dragover", (e) => { e.preventDefault(); ta.classList.add("drop"); });
+  ta.addEventListener("dragleave", () => ta.classList.remove("drop"));
+  ta.addEventListener("drop", async (e) => {
+    e.preventDefault(); ta.classList.remove("drop");
+    const f = e.dataTransfer.files && e.dataTransfer.files[0]; if (!f) return;
+    ta.value = await f.text(); state.isExample = false; $("exampleTag").hidden = true; state.sourceManual = false; updateStats(); persist();
+  });
+  $("btnGen").onclick = generate;
+  $("btnStop").onclick = () => ctl && ctl.abort();
+
+  // tabs
+  document.querySelectorAll(".tab").forEach((t) => (t.onclick = () => {
+    document.querySelectorAll(".tab").forEach((x) => x.setAttribute("aria-selected", String(x === t)));
+    ["acta", "puntos", "acuerdos", "tareas"].forEach((k) => ($("panel-" + k).hidden = k !== t.dataset.tab));
+    try { localStorage.setItem("acta-rapida:tab", t.dataset.tab); } catch {}
+  }));
+  $("panel-tareas").hidden = true;
+
+  // ---------- boot ----------
+  function restore() {
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem("acta-rapida:v1") || "null"); } catch {}
+    if (saved && typeof saved === "object" && (saved.transcript || saved.result)) {
+      $("transcript").value = saved.transcript || ""; state.isExample = !!saved.isExample; $("exampleTag").hidden = !state.isExample;
+      if (saved.source) setSource(saved.source, false);
+      writeMeta(saved.meta);
+      if (saved.result && typeof saved.result === "object") {
+        state.result = saved.result; state.tasks = Array.isArray(saved.tasks) ? saved.tasks : [];
+        renderActa(); renderPuntos(); renderAcuerdos(); renderTasks();
+        $("emptyActa").hidden = true; $("actaWrap").hidden = false; setStep(3);
+        setStatus("Se ha recuperado tu última acta de este navegador.");
+      }
+    } else {
+      $("transcript").value = EXAMPLE; state.isExample = true; setSource("Microsoft Teams", false);
+      $("mFecha").value = todayISO();
+    }
+    updateStats(); renderTasks();
+    try { const tab = localStorage.getItem("acta-rapida:tab"); if (tab) { const b = document.querySelector(`.tab[data-tab="${tab}"]`); if (b) b.click(); } } catch {}
+  }
+  restore();
+
+  (async () => {
+    if (!window.claude || typeof window.claude.use !== "function") { $("noClaude").hidden = false; $("btnPlaud").disabled = true; $("btnDocs").disabled = true; return; }
+    const [s, d, m] = await Promise.all([claude.use("sample"), claude.use("downloads"), claude.use("mcp")]);
+    sample = s; downloads = d; mcp = m;
+    if (!sample) { $("noClaude").hidden = false; $("noClaude").textContent = "Claude no está disponible en esta vista, así que no se puede generar el acta. Abre la página en claude.ai."; }
+    if (!mcp) { $("btnPlaud").title = "Disponible dentro de claude.ai con el conector Plaud"; $("btnDocs").title = "Disponible dentro de claude.ai con el conector Claude Docs"; }
+  })();
+})();
+</script>
