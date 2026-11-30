@@ -1,6 +1,8 @@
 <title>Acta Rápida</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&display=swap">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <style>
   /* Layout: two columns on desktop (transcripción | resultado), stacked on phone.
      Single light theme by brand rule (otraforma: no dark or blue backgrounds). */
@@ -137,7 +139,7 @@
   article.acta li { margin-bottom: 4px; }
   article.acta table { width: 100%; border-collapse: collapse; font-size: 12.5px; text-align: left; margin-bottom: 8px; }
   article.acta th, article.acta td { border: 1px solid var(--line); padding: 5px 7px; vertical-align: top; }
-  article.acta th { background: var(--bg); font-weight: 600; }
+  article.acta th { background: var(--bg); font-weight: 600; hyphens: manual; }
   article.acta .cab { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 14px; font-size: 12.5px; margin: 12px 0 4px; text-align: left; }
   article.acta .cab dt { color: var(--ink-soft); }
   article.acta .cab dd { margin: 0; }
@@ -279,7 +281,8 @@
             <button class="btn" type="button" id="btnCopyActa">Copiar</button>
             <button class="btn" type="button" id="btnDlMd">Descargar .md</button>
             <button class="btn" type="button" id="btnDlHtml">Descargar .html</button>
-            <button class="btn right" type="button" id="btnDocs" title="Crea un documento editable en Claude Docs, exportable a Word o PDF">Crear en Claude Docs</button>
+            <button class="btn" type="button" id="btnDocx" title="Genera un documento Word (.docx) editable con el formato de la casa">Descargar .docx</button>
+            <button class="btn primary right" type="button" id="btnPdf" title="Genera el acta en PDF con el formato de la casa">Crear PDF</button>
           </div>
           <div class="table-wrap"><article class="acta" id="acta" lang="es"></article></div>
           <div class="status" id="actaStatus"></div>
@@ -781,28 +784,260 @@ ${chunk}
     saveFile(fileBase() + "-tareas.csv", "\uFEFF" + rows.join("\r\n"), tasksMd());
   };
 
-  // Claude Docs
-  $("btnDocs").onclick = async () => {
-    if (!mcp) { $("actaStatus").textContent = "Claude Docs solo está disponible dentro de claude.ai."; return; }
-    const md = domToMarkdown($("acta"));
-    const name = ("Acta: " + ($("mTitulo").value || str(state.result?.titulo) || "reunión")).replace(/[\r\n\t]/g, " ").slice(0, 200);
-    if (new TextEncoder().encode(md).length > 31000) { $("actaStatus").textContent = "El acta supera el tamaño que admite Claude Docs (32 KB). Descárgala en .md."; return; }
-    $("btnDocs").disabled = true; $("actaStatus").textContent = "Creando el documento en Claude Docs…";
+  // ---------- Word (.docx) ----------
+  // Builds a minimal WordprocessingML package from the acta DOM: Helvetica 10 pt, 1.5 line spacing, justified.
+  const xml = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  function buildDocx(root) {
+    if (!window.JSZip) throw new Error("JSZip no cargado");
+    const run = (text, o = {}) => {
+      const pr = [];
+      if (o.b) pr.push("<w:b/>"); if (o.i) pr.push("<w:i/>"); if (o.caps) pr.push("<w:caps/>");
+      if (o.sz) pr.push(`<w:sz w:val="${o.sz}"/><w:szCs w:val="${o.sz}"/>`); if (o.color) pr.push(`<w:color w:val="${o.color}"/>`);
+      return `<w:r>${pr.length ? `<w:rPr>${pr.join("")}</w:rPr>` : ""}<w:t xml:space="preserve">${xml(text)}</w:t></w:r>`;
+    };
+    const inline = (node, base = {}) => {
+      let s = "";
+      for (const n of node.childNodes) {
+        if (n.nodeType === 3) { const t = n.textContent.replace(/\s+/g, " "); if (t) s += run(t, base); continue; }
+        if (n.nodeType !== 1) continue;
+        const tag = n.tagName.toLowerCase();
+        if (tag === "br") s += "<w:r><w:br/></w:r>";
+        else if (tag === "em" || tag === "i") s += inline(n, { ...base, i: true });
+        else if (tag === "strong" || tag === "b") s += inline(n, { ...base, b: true });
+        else s += inline(n, base);
+      }
+      return s;
+    };
+    const para = (runs, o = {}) => {
+      const pr = [];
+      if (o.style) pr.push(`<w:pStyle w:val="${o.style}"/>`);
+      if (o.num != null) pr.push(`<w:numPr><w:ilvl w:val="0"/><w:numId w:val="${o.num}"/></w:numPr>`);
+      if (o.border) pr.push(`<w:pBdr><w:top w:val="single" w:sz="4" w:space="6" w:color="D9D6CD"/></w:pBdr>`);
+      if (o.spacing) pr.push(o.spacing);
+      if (o.jc) pr.push(`<w:jc w:val="${o.jc}"/>`);
+      return `<w:p>${pr.length ? `<w:pPr>${pr.join("")}</w:pPr>` : ""}${runs}</w:p>`;
+    };
+    let body = ""; let nextNum = 1; const orderedNums = [];
+    const walk = (node) => {
+      for (const n of node.childNodes) {
+        if (n.nodeType !== 1) continue;
+        const tag = n.tagName.toLowerCase();
+        switch (tag) {
+          case "h1": body += para(inline(n), { style: "Heading1" }); break;
+          case "h2": body += para(inline(n), { style: "Heading2" }); break;
+          case "h3": body += para(inline(n), { style: "Heading3" }); break;
+          case "p": body += para(inline(n)); break;
+          case "ul": case "ol": {
+            let id = 1; if (tag === "ol") { id = ++nextNum; orderedNums.push(id); }
+            for (const li of n.children) if (li.tagName.toLowerCase() === "li") body += para(inline(li), { num: id, style: "ListParagraph" });
+            break;
+          }
+          case "dl": {
+            let label = "";
+            for (const c of n.children) {
+              const t = c.tagName.toLowerCase();
+              if (t === "dt") label = c.textContent.trim();
+              else if (t === "dd") { body += para(run(label + ": ", { b: true }) + inline(c), { jc: "left", spacing: '<w:spacing w:after="0"/>' }); label = ""; }
+            }
+            body += para("", { spacing: '<w:spacing w:after="0"/>' });
+            break;
+          }
+          case "table": {
+            const rows = [...n.querySelectorAll("tr")]; if (!rows.length) break;
+            const b = (side) => `<w:${side} w:val="single" w:sz="4" w:space="0" w:color="D9D6CD"/>`;
+            body += `<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/><w:tblBorders>${["top", "left", "bottom", "right", "insideH", "insideV"].map(b).join("")}</w:tblBorders><w:tblCellMar><w:left w:w="80" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tblCellMar></w:tblPr>`;
+            rows.forEach((tr) => {
+              body += "<w:tr>";
+              for (const cell of tr.children) {
+                const head = cell.tagName.toLowerCase() === "th";
+                body += `<w:tc><w:tcPr>${head ? '<w:shd w:val="clear" w:color="auto" w:fill="F3F1EC"/>' : ""}</w:tcPr>${para(inline(cell, head ? { b: true, sz: 19 } : { sz: 19 }), { jc: "left", spacing: '<w:spacing w:before="40" w:after="40" w:line="276" w:lineRule="auto"/>' })}</w:tc>`;
+              }
+              body += "</w:tr>";
+            });
+            body += "</w:tbl>" + para("", { spacing: '<w:spacing w:after="0"/>' });
+            break;
+          }
+          case "footer": body += para(inline(n, { sz: 17, color: "666666" }), { jc: "left", border: true, spacing: '<w:spacing w:before="360"/>' }); break;
+          default: walk(n);
+        }
+      }
+    };
+    walk(root);
+    const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
+    const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ${W}><w:body>${body}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1418" w:right="1418" w:bottom="1418" w:left="1418" w:header="709" w:footer="709" w:gutter="0"/></w:sectPr></w:body></w:document>`;
+    const font = '<w:rFonts w:ascii="Helvetica" w:hAnsi="Helvetica" w:cs="Helvetica" w:eastAsia="Helvetica"/>';
+    const stylesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles ${W}>
+<w:docDefaults><w:rPrDefault><w:rPr>${font}<w:sz w:val="20"/><w:szCs w:val="20"/><w:lang w:val="es-ES"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="120" w:line="360" w:lineRule="auto"/><w:jc w:val="both"/></w:pPr></w:pPrDefault></w:docDefaults>
+<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>
+<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before="0" w:after="160"/><w:jc w:val="left"/><w:outlineLvl w:val="0"/></w:pPr><w:rPr><w:b/><w:sz w:val="30"/><w:szCs w:val="30"/></w:rPr></w:style>
+<w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before="320" w:after="120"/><w:jc w:val="left"/><w:outlineLvl w:val="1"/></w:pPr><w:rPr><w:b/><w:caps/><w:color w:val="2F6B5E"/><w:spacing w:val="10"/></w:rPr></w:style>
+<w:style w:type="paragraph" w:styleId="Heading3"><w:name w:val="heading 3"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before="200" w:after="80"/><w:jc w:val="left"/><w:outlineLvl w:val="2"/></w:pPr><w:rPr><w:b/></w:rPr></w:style>
+<w:style w:type="paragraph" w:styleId="ListParagraph"><w:name w:val="List Paragraph"/><w:basedOn w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:after="60"/><w:contextualSpacing/></w:pPr></w:style>
+</w:styles>`;
+    const lvl = (fmt, text) => `<w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="${fmt}"/><w:lvlText w:val="${text}"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="567" w:hanging="283"/></w:pPr></w:lvl>`;
+    const numberingXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:numbering ${W}>
+<w:abstractNum w:abstractNumId="0"><w:multiLevelType w:val="singleLevel"/>${lvl("bullet", "•")}</w:abstractNum>
+<w:abstractNum w:abstractNumId="1"><w:multiLevelType w:val="singleLevel"/>${lvl("decimal", "%1.")}</w:abstractNum>
+<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>
+${orderedNums.map((id) => `<w:num w:numId="${id}"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="1"/></w:lvlOverride></w:num>`).join("")}
+</w:numbering>`;
+    const contentTypes = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/></Types>`;
+    const rels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`;
+    const docRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/></Relationships>`;
+    const zip = new JSZip();
+    zip.file("[Content_Types].xml", contentTypes);
+    zip.file("_rels/.rels", rels);
+    zip.file("word/document.xml", documentXml);
+    zip.file("word/styles.xml", stylesXml);
+    zip.file("word/numbering.xml", numberingXml);
+    zip.file("word/_rels/document.xml.rels", docRels);
+    return zip.generateAsync({ type: "blob", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", compression: "DEFLATE" });
+  }
+  // ---------- PDF ----------
+  // Renders the acta DOM with jsPDF's built-in Helvetica: 10 pt, 1.5 line spacing, justified, A4.
+  function buildPdf(root, docTitle) {
+    if (!window.jspdf || !window.jspdf.jsPDF) throw new Error("jsPDF no cargado");
+    const doc = new window.jspdf.jsPDF({ unit: "pt", format: "a4", compress: true });
+    const PAGE_W = 595.28, PAGE_H = 841.89, M = 70, W = PAGE_W - 2 * M, BOTTOM = PAGE_H - M;
+    const SIZE = 10, LH = SIZE * 1.5;
+    const ACCENT = [47, 107, 94], INK = [31, 32, 28], SOFT = [102, 102, 102], LINE = [217, 214, 205];
+    let y = M;
+    doc.setFont("helvetica", "normal"); doc.setFontSize(SIZE); doc.setTextColor(...INK); doc.setLineHeightFactor(1.5);
+    const newPage = () => { doc.addPage(); y = M; };
+    const need = (h) => { if (y + h > BOTTOM) newPage(); };
+    const text = (node) => node.textContent.replace(/\s+/g, " ").trim();
+    const lines = (s, w) => doc.splitTextToSize(s, w);
+    const block = (s, { size = SIZE, style = "normal", color = INK, align = "justify", x = M, w = W, before = 0, after = 6 } = {}) => {
+      if (!s) return;
+      doc.setFont("helvetica", style); doc.setFontSize(size); doc.setTextColor(...color);
+      const lh = size * 1.5; const ls = lines(s, w);
+      let i = 0;
+      const keep = style === "bold" ? lh * 3 : lh; // headings stay with the lines that follow
+      if (before) { need(before + keep); y += before; } else need(keep);
+      while (i < ls.length) {
+        need(lh);
+        const fit = Math.max(1, Math.floor((BOTTOM - y) / lh)); const chunk = ls.slice(i, i + fit);
+        doc.text(chunk, x, y + size, { align, maxWidth: w, lineHeightFactor: 1.5 });
+        y += chunk.length * lh; i += fit;
+      }
+      y += after;
+      doc.setFont("helvetica", "normal"); doc.setFontSize(SIZE); doc.setTextColor(...INK);
+    };
+    const listItem = (marker, s) => {
+      const ind = 18;
+      doc.setFont("helvetica", "normal"); doc.setFontSize(SIZE);
+      const ls = lines(s, W - ind); need(LH);
+      doc.text(marker, M, y + SIZE);
+      let i = 0;
+      while (i < ls.length) {
+        need(LH);
+        const fit = Math.max(1, Math.floor((BOTTOM - y) / LH)); const chunk = ls.slice(i, i + fit);
+        doc.text(chunk, M + ind, y + SIZE, { align: "justify", maxWidth: W - ind, lineHeightFactor: 1.5 });
+        y += chunk.length * LH; i += fit;
+      }
+      y += 3;
+    };
+    const table = (tbl) => {
+      const rows = [...tbl.querySelectorAll("tr")].map((tr) => [...tr.children].map((c) => ({ t: text(c), head: c.tagName.toLowerCase() === "th" })));
+      if (!rows.length) return;
+      const nCols = Math.max(...rows.map((r) => r.length));
+      const weights = nCols === 4 ? [0.46, 0.2, 0.19, 0.15] : Array(nCols).fill(1 / nCols);
+      const widths = weights.map((p) => p * W); const PAD = 5, fs = 9, lh = fs * 1.35;
+      doc.setFontSize(fs);
+      for (const r of rows) {
+        const cells = r.map((c, i) => ({ ...c, ls: lines(c.t || " ", widths[i] - 2 * PAD) }));
+        const h = Math.max(...cells.map((c) => c.ls.length)) * lh + 2 * PAD;
+        need(h);
+        let x = M;
+        cells.forEach((c, i) => {
+          if (c.head) { doc.setFillColor(243, 241, 236); doc.rect(x, y, widths[i], h, "F"); }
+          doc.setDrawColor(...LINE); doc.rect(x, y, widths[i], h);
+          doc.setFont("helvetica", c.head ? "bold" : "normal"); doc.setTextColor(...INK);
+          doc.text(c.ls, x + PAD, y + PAD + fs * 0.85, { lineHeightFactor: 1.35 });
+          x += widths[i];
+        });
+        y += h;
+      }
+      y += 8; doc.setFont("helvetica", "normal"); doc.setFontSize(SIZE);
+    };
+    const walk = (node) => {
+      for (const n of node.childNodes) {
+        if (n.nodeType !== 1) continue;
+        const tag = n.tagName.toLowerCase();
+        switch (tag) {
+          case "h1": block(text(n), { size: 15, style: "bold", align: "left", after: 8 }); break;
+          case "h2": block(text(n).toUpperCase(), { style: "bold", color: ACCENT, align: "left", before: 14, after: 5 }); break;
+          case "h3": block(text(n), { style: "bold", align: "left", before: 8, after: 3 }); break;
+          case "p": block(text(n)); break;
+          case "ul": case "ol": { let i = 0; for (const li of n.children) if (li.tagName.toLowerCase() === "li") listItem(tag === "ol" ? `${++i}.` : "•", text(li)); y += 3; break; }
+          case "dl": {
+            let label = "";
+            for (const c of n.children) {
+              const t = c.tagName.toLowerCase();
+              if (t === "dt") label = text(c);
+              else if (t === "dd") {
+                need(LH);
+                doc.setFont("helvetica", "bold"); const lw = doc.getTextWidth(label + ": "); doc.text(label + ":", M, y + SIZE);
+                doc.setFont("helvetica", "normal"); const ls = lines(text(c), W - lw);
+                doc.text(ls, M + lw, y + SIZE, { lineHeightFactor: 1.5 }); y += ls.length * LH;
+              }
+            }
+            y += 6; break;
+          }
+          case "table": table(n); break;
+          case "footer": {
+            need(40); y += 14; doc.setDrawColor(...LINE); doc.line(M, y, M + W, y); y += 4;
+            block(text(n), { size: 8.5, color: SOFT, align: "left" }); break;
+          }
+          default: walk(n);
+        }
+      }
+    };
+    walk(root);
+    const n = doc.getNumberOfPages();
+    for (let p = 1; p <= n; p++) {
+      doc.setPage(p); doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(...SOFT);
+      doc.text(`${docTitle}`, M, PAGE_H - 36, { maxWidth: W * 0.7 });
+      doc.text(`Página ${p} de ${n}`, M + W, PAGE_H - 36, { align: "right" });
+    }
+    doc.setProperties({ title: docTitle, subject: "Acta de reunión", creator: "Acta Rápida · otraforma" });
+    return doc.output("blob");
+  }
+  window.actaRapida = { buildDocx, buildPdf };
+
+  $("btnPdf").onclick = async () => {
+    if (!downloads) { $("actaStatus").textContent = "La descarga de archivos no está disponible en esta vista. Abre la página en claude.ai desde un ordenador."; return; }
+    $("btnPdf").disabled = true; $("actaStatus").textContent = "Generando el PDF…";
     try {
-      const res = await mcp.callTool("Claude Docs", "batch", { container: { kind: "project", create: { name, doc: { markdown: md } } }, batch: [] });
-      const p = res && res.payload && typeof res.payload === "object" ? res.payload : {};
-      if (p.url && /^https:\/\//.test(String(p.url))) {
-        $("actaStatus").innerHTML = `Documento creado. <a href="${esc(p.url)}" target="_blank" rel="noopener">Abrir en Claude Docs</a> (desde allí se exporta a Word o PDF).`;
-      } else $("actaStatus").textContent = "Documento creado en Claude Docs. Lo encontrarás en tu lista de documentos.";
+      const title = "Acta: " + ($("mTitulo").value || str(state.result?.titulo) || "reunión");
+      const blob = buildPdf($("acta"), title);
+      await downloads.save({ filename: fileBase() + ".pdf", data: blob });
+      $("actaStatus").textContent = "PDF guardado. Helvetica 10, interlineado 1,5, texto justificado, A4.";
     } catch (e) {
       const c = e && e.code;
       $("actaStatus").textContent =
-        c === "approval_required" ? "Crear el documento necesita tu aprobación en claude.ai. Vuelve a pulsar el botón cuando se te pida." :
-        c === "server_not_connected" ? "Añade el conector «Claude Docs» en claude.ai › Settings › Connectors para crear documentos." :
-        c === "needs_reauth" ? "Vuelve a conectar «Claude Docs» en claude.ai › Settings › Connectors." :
-        c === "tool_error" ? "Claude Docs rechazó el contenido. Descarga el acta en .md como alternativa." :
-        "No se pudo confirmar la creación. Comprueba tu lista de Claude Docs antes de volver a intentarlo.";
-    } finally { $("btnDocs").disabled = false; }
+        c === "declined" ? "" :
+        c === "host_unavailable" ? "Este dispositivo no permite guardar archivos. Abre la página en un ordenador." :
+        c === "rejected_extension" || c === "extension_not_enabled" ? "Este visor no admite guardar PDF. Descarga el acta en .docx o .md." :
+        "No se pudo generar el PDF. Descarga el acta en .docx o .md como alternativa.";
+    } finally { $("btnPdf").disabled = false; }
+  };
+
+  $("btnDocx").onclick = async () => {
+    if (!downloads) { $("actaStatus").textContent = "La descarga de archivos no está disponible en esta vista. Abre la página en claude.ai desde un ordenador."; return; }
+    $("btnDocx").disabled = true; $("actaStatus").textContent = "Generando el documento Word…";
+    try {
+      const blob = await buildDocx($("acta"));
+      await downloads.save({ filename: fileBase() + ".docx", data: blob });
+      $("actaStatus").textContent = "Documento Word guardado. Helvetica 10, interlineado 1,5, texto justificado.";
+    } catch (e) {
+      const c = e && e.code;
+      $("actaStatus").textContent =
+        c === "declined" ? "" :
+        c === "host_unavailable" ? "Este dispositivo no permite guardar archivos. Abre la página en un ordenador." :
+        c === "rejected_extension" || c === "extension_not_enabled" ? "Este visor no admite guardar archivos .docx. Descarga el acta en .md o .html." :
+        "No se pudo generar el documento Word. Descarga el acta en .md o .html como alternativa.";
+    } finally { $("btnDocx").disabled = false; }
   };
 
   // ---------- Plaud import ----------
@@ -930,11 +1165,11 @@ ${chunk}
   restore();
 
   (async () => {
-    if (!window.claude || typeof window.claude.use !== "function") { $("noClaude").hidden = false; $("btnPlaud").disabled = true; $("btnDocs").disabled = true; return; }
+    if (!window.claude || typeof window.claude.use !== "function") { $("noClaude").hidden = false; $("btnPlaud").disabled = true; return; }
     const [s, d, m] = await Promise.all([claude.use("sample"), claude.use("downloads"), claude.use("mcp")]);
     sample = s; downloads = d; mcp = m;
     if (!sample) { $("noClaude").hidden = false; $("noClaude").textContent = "Claude no está disponible en esta vista, así que no se puede generar el acta. Abre la página en claude.ai."; }
-    if (!mcp) { $("btnPlaud").title = "Disponible dentro de claude.ai con el conector Plaud"; $("btnDocs").title = "Disponible dentro de claude.ai con el conector Claude Docs"; }
+    if (!mcp) $("btnPlaud").title = "Disponible dentro de claude.ai con el conector Plaud";
   })();
 })();
 </script>
